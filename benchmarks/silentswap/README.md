@@ -30,11 +30,8 @@ model and endpoint defaults documented in `.env.example`.
 
 ## Data and validation
 
-Use the [released dataset](../dataset_card.md) for evaluation. Its Gold
-annotations retain the original `gold_source` and `adjudication_status`
-fields. The original annotation process covered all 100 tasks, with a
-second reviewer assigned to a stratified subset of 25 tasks and disagreements
-resolved by adjudication. The builder generates draft annotations.
+Use the Gold annotations in the [released dataset](../dataset_card.md) for
+evaluation. The builder generates draft annotations.
 
 To check the native construction directory, run:
 
@@ -43,8 +40,7 @@ python benchmarks/silentswap/scripts/validate_dataset.py
 ```
 
 The validator checks sample layout, repository changes, Gold fields, code
-locations, and verification evidence. Add `--release-ready` to reject pending,
-rejected, or model-only annotations. Validation uses the sample files alone.
+locations, and verification evidence using the sample files alone.
 
 `code_locations.py` contains shared patch and symbol-location helpers. Paper
 prediction and judges are maintained separately in the repository root.
