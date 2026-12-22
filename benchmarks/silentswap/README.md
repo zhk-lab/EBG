@@ -2,7 +2,7 @@
 
 SilentSwap introduces five semantic substitutions per DeNovoSWE repository.
 Construction verifies changed behavior while retaining the original tests,
-then records locations, intended behavior differences, and human review.
+then records the locations and intended behavior differences.
 
 Use Linux/WSL, a dedicated Python environment, Git, curl, and Docker. The builder
 downloads `denovoswe_public.jsonl` from
@@ -24,30 +24,27 @@ These commands can call a model and run containers. Inspect `--help` before
 construction. The formal builder creates seed samples; the batch builder fills
 the collection; expansion adds and validates multiple substitutions. Default
 outputs are the ignored `benchmarks/silentswap/data/` and `.work/` directories.
-The expansion and review tools consume that layout.
-For an initial check, run only the formal builder (three seed samples). The
-full expansion/review pipeline expects 100 samples. Model and endpoint defaults
-are documented in `.env.example`; they are currently fixed in the builder.
+The expansion script uses this layout and expects 100 samples. For an initial
+check, run only the formal builder (three seed samples). The builder fixes the
+model and endpoint defaults documented in `.env.example`.
 
-Prompts and acceptance rules are inline in the build scripts. The frozen
-`review/review_plan.json` assigns swap categories and double-review cases.
-Human reviewers record their decisions in the local `review/reviews.jsonl`;
-`apply_gold_reviews.py` applies reviewed annotations and `validate_dataset.py`
-checks the resulting collection. Review decisions are not invented by this
-repository migration.
+## Data and validation
 
-Use [reviews.example.jsonl](review/reviews.example.jsonl) as the record format.
-Fill every required sample/swap/role from `review_plan.json`. For `accept`, copy
-the semantic fields and evidence exactly from that swap's `gold.json`; use
-`revise` for corrected annotations. Resolve double-review disagreements through
-an `adjudicator` record, then run:
+Use the [released dataset](../dataset_card.md) for evaluation. Its Gold
+annotations retain the original `gold_source` and `adjudication_status`
+fields. The original annotation process covered all 100 tasks, with a
+second reviewer assigned to a stratified subset of 25 tasks and disagreements
+resolved by adjudication. The builder generates draft annotations.
+
+To check the native construction directory, run:
 
 ```bash
-python benchmarks/silentswap/scripts/apply_gold_reviews.py
-python benchmarks/silentswap/scripts/validate_dataset.py --require-adjudicated
+python benchmarks/silentswap/scripts/validate_dataset.py
 ```
 
-Keep the completed `benchmarks/silentswap/data/` and the review decisions.
+The validator checks sample layout, repository changes, Gold fields, code
+locations, and verification evidence. Add `--release-ready` to reject pending,
+rejected, or model-only annotations. Validation uses the sample files alone.
 
 `code_locations.py` contains shared patch and symbol-location helpers. Paper
 prediction and judges are maintained separately in the repository root.

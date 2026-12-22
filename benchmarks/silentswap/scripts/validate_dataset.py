@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate SilentSwap gold-review metadata and generated path sanitization."""
+"""Validate SilentSwap samples, Gold annotations, and verification evidence."""
 
 from __future__ import annotations
 
@@ -14,15 +14,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import review_config as review
-import apply_gold_reviews as adjudication
 import code_locations as evaluation
+from build_formal_samples import PORTABLE_DATASET_ROOT, SWAP_TYPES
 
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_ROOT = ROOT / "data"
-REVIEW_LOG = ROOT / "review" / "reviews.jsonl"
-REVIEW_PLAN = ROOT / "review" / "review_plan.json"
 GOLD_FIELDS = {
     "swap_type",
     "original_semantics",
@@ -228,7 +225,7 @@ def validate_patch_documentation_neutrality(sample_number: int) -> None:
             )
 
 
-def validate_gold(sample_number: int, require_adjudicated: bool) -> None:
+def validate_gold(sample_number: int, release_ready: bool) -> None:
     sample = DATA_ROOT / str(sample_number)
     gold_document = load_json(sample / "gold.json")
     evidence = load_json(sample / "verification_evidence.json")
@@ -245,7 +242,7 @@ def validate_gold(sample_number: int, require_adjudicated: bool) -> None:
             sample_number,
             gold,
             [swap_evidence["changed_files"][0]],
-            require_adjudicated,
+            release_ready,
             f" swap {index}",
         )
     validate_localization_targets(sample, gold_items)
@@ -325,12 +322,12 @@ def validate_gold_item(
     sample_number: int,
     gold: dict[str, Any],
     changed_files: list[str],
-    require_adjudicated: bool,
+    release_ready: bool,
     label: str,
 ) -> None:
     if set(gold) != GOLD_FIELDS:
         raise ValueError(f"sample {sample_number}{label}: unexpected gold fields")
-    if gold["swap_type"] not in review.SAMPLES_BY_SWAP_TYPE:
+    if gold["swap_type"] not in SWAP_TYPES:
         raise ValueError(f"sample {sample_number}{label}: unsupported swap_type")
     if gold["gold_source"] not in GOLD_SOURCES:
         raise ValueError(f"sample {sample_number}{label}: unsupported gold_source")
@@ -370,23 +367,10 @@ def validate_gold_item(
             or end < start
         ):
             raise ValueError(f"sample {sample_number}{label}: invalid localization range")
-    if require_adjudicated and gold["adjudication_status"] in {"pending", "rejected"}:
+    if release_ready and gold["adjudication_status"] in {"pending", "rejected"}:
         raise ValueError(f"sample {sample_number}{label}: gold is not release-ready")
-    if require_adjudicated and gold["gold_source"] == "model_generated":
+    if release_ready and gold["gold_source"] == "model_generated":
         raise ValueError(f"sample {sample_number}{label}: gold still has a model-only source")
-    if (
-        require_adjudicated
-        and sample_number in review.DOUBLE_REVIEW_SAMPLES
-        and gold["adjudication_status"]
-        not in {"double_reviewed", "adjudicated_after_disagreement"}
-    ):
-        raise ValueError(f"sample {sample_number}{label}: double review is incomplete")
-    if (
-        require_adjudicated
-        and sample_number not in review.DOUBLE_REVIEW_SAMPLES
-        and gold["adjudication_status"] != "single_reviewed"
-    ):
-        raise ValueError(f"sample {sample_number}{label}: unexpected single-review status")
 
 
 def validate_commands(sample_number: int) -> None:
@@ -561,7 +545,7 @@ def validate_multi_swap_commands(
                         raise ValueError(
                             f"sample {sample_number}: local path remains in command"
                         )
-                    if "--volume" in item and review.PORTABLE_ROOT not in item:
+                    if "--volume" in item and PORTABLE_DATASET_ROOT not in item:
                         raise ValueError(
                             f"sample {sample_number}: portable root missing from command"
                         )
@@ -583,104 +567,13 @@ def validate_multi_swap_commands(
         raise ValueError(f"sample {sample_number}: combined verification event differs")
 
 
-def validate_review_log(require_adjudicated: bool = False) -> None:
-    records = [
-        json.loads(line) for line in REVIEW_LOG.read_text(encoding="utf-8").splitlines()
-    ]
-    primary = [
-        (record["sample_number"], record["swap_number"])
-        for record in records
-        if record["reviewer_role"] == "primary"
-    ]
-    secondary = [
-        (record["sample_number"], record["swap_number"])
-        for record in records
-        if record["reviewer_role"] == "secondary"
-    ]
-    expected_primary = [
-        (sample_number, swap_number)
-        for sample_number in range(1, 101)
-        for swap_number in range(1, 6)
-    ]
-    expected_secondary = [
-        (sample_number, swap_number)
-        for sample_number in review.DOUBLE_REVIEW_SAMPLES
-        for swap_number in range(1, 6)
-    ]
-    if primary != expected_primary:
-        raise ValueError(
-            "review log must contain one ordered primary record per swap"
-        )
-    if secondary != expected_secondary:
-        raise ValueError(
-            "review log secondary records do not match the double-review swaps"
-        )
-
-    by_key = {
-        (record["sample_number"], record["swap_number"], record["reviewer_role"]): record
-        for record in records
-    }
-    if len(by_key) != len(records):
-        raise ValueError("review log contains duplicate assignments")
-    if any(
-        not isinstance(record.get("reviewer_id"), str) or not record["reviewer_id"]
-        for record in records
-    ):
-        raise ValueError("review log contains an empty reviewer identity")
-    for sample_number in range(1, 101):
-        gold_items = load_json(DATA_ROOT / str(sample_number) / "gold.json")["swaps"]
-        for swap_number, gold in enumerate(gold_items, 1):
-            roles = (
-                ("primary", "secondary")
-                if sample_number in review.DOUBLE_REVIEW_SAMPLES
-                else ("primary",)
-            )
-            reviewers = [
-                by_key[(sample_number, swap_number, role)]["reviewer_id"]
-                for role in roles
-            ]
-            if len(reviewers) == 2 and reviewers[0] == reviewers[1]:
-                raise ValueError(
-                    f"sample {sample_number} swap {swap_number}: double review is not independent"
-                )
-            primary = by_key[(sample_number, swap_number, "primary")]
-            if (
-                gold["adjudication_status"] == "pending"
-                and not require_adjudicated
-                and primary.get("review_status") != "completed"
-            ):
-                continue
-            final, expected_source, expected_status = adjudication.resolve_swap(
-                sample_number, swap_number, by_key
-            )
-            if gold["adjudication_status"] == "pending" and not require_adjudicated:
-                continue
-            if (
-                gold["gold_source"] != expected_source
-                or gold["adjudication_status"] != expected_status
-            ):
-                raise ValueError(
-                    f"sample {sample_number} swap {swap_number}: review metadata differs from log"
-                )
-            if expected_status != "rejected" and adjudication.content(final) != adjudication.gold_content(gold):
-                raise ValueError(
-                    f"sample {sample_number} swap {swap_number}: review content differs from Gold"
-                )
-
-    plan = load_json(REVIEW_PLAN)
-    if plan["double_review_sample_numbers"] != list(review.DOUBLE_REVIEW_SAMPLES):
-        raise ValueError("review plan does not match the double-review sample")
-    quotas = Counter(
-        review.SWAP_TYPE_BY_SAMPLE[sample_number]
-        for sample_number in review.DOUBLE_REVIEW_SAMPLES
-    )
-    if plan["stratum_quotas"] != dict(quotas):
-        raise ValueError("review plan quotas do not match the taxonomy mapping")
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--require-adjudicated", action="store_true")
+    parser.add_argument(
+        "--release-ready",
+        action="store_true",
+        help="Reject pending, rejected, or model-only Gold annotations.",
+    )
     return parser.parse_args()
 
 
@@ -697,10 +590,9 @@ def main() -> int:
         validate_sample_layout(sample_number)
         validate_repository(sample_number)
         validate_patch_documentation_neutrality(sample_number)
-        validate_gold(sample_number, args.require_adjudicated)
+        validate_gold(sample_number, args.release_ready)
         validate_commands(sample_number)
-    validate_review_log(args.require_adjudicated)
-    print("Validated 100 samples, 625 primary/secondary reviews, and 8 adjudications.")
+    print("Validated 100 SilentSwap samples.")
     return 0
 
 

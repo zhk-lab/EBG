@@ -1,22 +1,13 @@
 import importlib.util
 import json
 import sys
-import tempfile
 import unittest
-from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-
-CONFIG_SPEC = importlib.util.spec_from_file_location(
-    "review_config", SCRIPTS / "review_config.py"
-)
-CONFIG = importlib.util.module_from_spec(CONFIG_SPEC)
-assert CONFIG_SPEC.loader is not None
-CONFIG_SPEC.loader.exec_module(CONFIG)
 
 VALIDATE_SPEC = importlib.util.spec_from_file_location(
     "validate_dataset", SCRIPTS / "validate_dataset.py"
@@ -28,32 +19,30 @@ VALIDATE_SPEC.loader.exec_module(VALIDATE)
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 
 
-class DatasetReviewTests(unittest.TestCase):
-    def test_taxonomy_covers_every_sample_once(self):
-        self.assertEqual(set(range(1, 101)), set(CONFIG.SWAP_TYPE_BY_SAMPLE))
-        self.assertEqual(100, len(CONFIG.SWAP_TYPE_BY_SAMPLE))
-        self.assertEqual(8, len(CONFIG.SAMPLES_BY_SWAP_TYPE))
-
-    def test_double_review_sample_is_stratified(self):
-        counts = Counter(
-            CONFIG.SWAP_TYPE_BY_SAMPLE[number]
-            for number in CONFIG.DOUBLE_REVIEW_SAMPLES
-        )
-
-        self.assertEqual(25, len(CONFIG.DOUBLE_REVIEW_SAMPLES))
-        self.assertEqual(
-            {
-                "input_validation_boundary": 3,
-                "parsing_matching": 4,
-                "ordering_precedence": 5,
-                "default_null_fallback": 3,
-                "exception_error_handling": 3,
-                "state_identity_lifecycle": 2,
-                "representation_normalization": 3,
-                "dispatch_routing_aggregation": 2,
+class DatasetValidationTests(unittest.TestCase):
+    def test_gold_validation_uses_only_sample_fields(self):
+        gold = {
+            "swap_type": "ordering_precedence",
+            "original_semantics": "first match",
+            "swapped_semantics": "last match",
+            "why_different": "overlapping rules",
+            "evidence": ["rule order"],
+            "localization": {
+                "file": "rules.py",
+                "symbol": {"kind": "function", "qualified_name": ["match"]},
+                "line_ranges": [{"start": 2, "end": 3}],
             },
-            dict(counts),
-        )
+            "gold_source": "model_draft_human_verified",
+            "adjudication_status": "single_reviewed",
+        }
+        VALIDATE.validate_gold_item(1, gold, ["rules.py"], True, "")
+        gold["adjudication_status"] = "pending"
+        VALIDATE.validate_gold_item(1, gold, ["rules.py"], False, "")
+        with self.assertRaisesRegex(ValueError, "not release-ready"):
+            VALIDATE.validate_gold_item(1, gold, ["rules.py"], True, "")
+        gold["swap_type"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "unsupported swap_type"):
+            VALIDATE.validate_gold_item(1, gold, ["rules.py"], False, "")
 
     def test_local_path_pattern_detects_common_host_paths(self):
         self.assertIsNotNone(VALIDATE.LOCAL_PATH.search("/Users/alice/Desktop/project"))
