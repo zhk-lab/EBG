@@ -5,5 +5,4 @@ responses, and judge traces belong in an external artifact release or the ignore
 local `outputs/` directory.
 
 Paper results are available in [benchmark results](../docs/benchmark_results.md)
-and [judge agreement](../docs/judge_agreement.md), with a compact
-[CSV export](main/README.md).
+with a compact [CSV export](main/README.md).

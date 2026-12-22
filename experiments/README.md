@@ -3,7 +3,6 @@
 | Experiment | Paper location | Entry point |
 | --- | --- | --- |
 | [Main](main/README.md) | Table 1; Appendix E.1 | `scripts/main/` |
-| Judge agreement | Table E3 | `docs/judge_agreement.md` |
 | [Ablation](ablation/README.md) | Table E4 | `ablation/scripts/pipeline.py` |
 | [Input size](input_size/README.md) | Figure 5; Table E5; Figure E1 | `input_size/scripts/count_workload.py` |
 | [Sensitivity](sensitivity/README.md) | Figures E2–E5 | `sensitivity/scripts/run.py` |
