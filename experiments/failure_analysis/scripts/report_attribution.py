@@ -1,8 +1,13 @@
 """Render the request-evidence audit without regenerating predictions or figures."""
-from collections import Counter
 
-from summarize import HERE, ROOT, read
+from summarize import ROOT, read
 from attribute import CATEGORIES, write
+
+
+def target_coverage(group):
+    included = group['gold_keys']
+    excluded = group['excluded_no_location']
+    return f'{included} of {included + excluded} ({excluded} excluded)'
 
 
 def main():
@@ -29,17 +34,17 @@ def main():
     prefix = original.split('## Attribution results', 1)[0]
     lines = ['## Attribution results', '', 'Cells show counts and percentages of attributed failures. Unresolved cases are excluded from percentage denominators; judges are reported separately. SilentSwap candidates use first-stage location_checks.fully_correct, and evidence coverage uses only the corresponding first-stage request.', '']
     for judge, label in [('qwen3.7-max-2026-06-08', 'Qwen'), ('glm-5-2', 'GLM')]:
-        lines += [f'### {label} judgment', '', '| Benchmark | Model | Included targets | Failure candidates | Attributed | Unresolved | File selection | Evidence presentation | Model judgment |', '|---|---|---:|---:|---:|---:|---:|---:|---:|']
+        lines += [f'### {label} judgment', '', '| Benchmark | Model | Included targets / total | Failure candidates | Attributed | Unresolved | File selection | Evidence presentation | Model judgment |', '|---|---|---:|---:|---:|---:|---:|---:|---:|']
         for s in summary:
             if s['judge'] != judge:
                 continue
-            cells = [s['benchmark'], s['model'], str(s['gold_keys']), str(s['failure_candidates']), str(s['attributed']), str(s['pending'])]
+            cells = [s['benchmark'], s['model'], target_coverage(s), str(s['failure_candidates']), str(s['attributed']), str(s['pending'])]
             for k in CATEGORIES:
                 v = s['categories'][k]
                 cells.append('N/A' if k == 'file_selection' and s['benchmark'] == 'feedbacktrace' else f'{v['count']}（{v['percent']:.1f}%）')
             lines.append('| ' + ' | '.join(cells) + ' |')
         lines.append('')
-    lines += ['## Interpretation', '', '- SpecGAP failures are mainly in model judgment, with additional file-selection and graph-presentation omissions. Both relevant-file coverage and semantic review of presented evidence matter.', '- SilentSwap uses first-stage localization failures: unread files, missing reference code in graph output, and incorrect localization despite presented reference code form the three categories. Full source from stage 2 is outside this analysis.', '- In the analyzed FeedbackTrace failures, Gold events were fully present in the current task input. Failures mainly involve selecting a different decision or incomplete disclosure. This coverage definition found no omitted Gold events; cross-event interpretation and decision selection remain relevant.', '', 'Model-judgment failure includes attention, interpretation, and output formulation. It does not identify a specific cognitive cause or establish sufficiency of all other context. These categories are operational diagnostics, not human-confirmed causal proportions.', '', '## Exclusions', '', '- SpecGAP sg_024/kc_005 (coordinate error bound) and sg_084/kc_011 (Windows event-loop policy) lack Gold implementation_locations. Excluding them leaves 482 of 484 conditions. They are not counted as successes, failures, or unresolved cases.', '', '## Cases', '', 'See [case review](results/CASES.md) for file-selection omissions, missing constants, omissions despite complete code, empty template graphs, and selection of a different trajectory decision.', '', '## Artifacts and reproduction', '', '- [Per-target attribution and reasons](data/attributed_keys.json)', '- [Category summary](data/attribution_summary.json)', '- [Per-target screening and partial matches](data/key_screening.json)', '- Review rules are in experiments/failure_analysis/configs/evidence_review_rules.json.', '- data/request_audits/ stores selected files, presented code lines, Gold-event coverage, and request locations for each run.', '- Run summarize.py, attribute.py, then report_attribution.py from experiments/failure_analysis/scripts/. Per-run input reviews are cached for resume.', '']
+    lines += ['## Interpretation', '', '- SpecGAP failures are mainly in model judgment, with additional file-selection and graph-presentation omissions. Both relevant-file coverage and semantic review of presented evidence matter.', '- SilentSwap uses first-stage localization failures: unread files, missing reference code in graph output, and incorrect localization despite presented reference code form the three categories. Full source from stage 2 is outside this analysis.', '- In the analyzed FeedbackTrace failures, Gold events were fully present in the current task input. Failures mainly involve selecting a different decision or incomplete disclosure. This coverage definition found no omitted Gold events; cross-event interpretation and decision selection remain relevant.', '', 'Model-judgment failure includes attention, interpretation, and output formulation. It does not identify a specific cognitive cause or establish sufficiency of all other context. These categories are operational diagnostics, not human-confirmed causal proportions.', '', '## Exclusions', '', '- SpecGAP sg_024/kc_005 (coordinate error bound) and sg_084/kc_011 (Windows event-loop policy) lack Gold implementation_locations. Conditions without implementation locations are excluded before classifying outcomes. Each row reports its own included and excluded counts.', '', '## Cases', '', 'See [case review](results/CASES.md) for file-selection omissions, missing constants, omissions despite complete code, empty template graphs, and selection of a different trajectory decision.', '', '## Artifacts and reproduction', '', '- [Per-target attribution and reasons](data/attributed_keys.json)', '- [Category summary](data/attribution_summary.json)', '- [Per-target screening and partial matches](data/key_screening.json)', '- Review rules are in experiments/failure_analysis/configs/evidence_review_rules.json.', '- data/request_audits/ stores selected files, presented code lines, Gold-event coverage, and request locations for each run.', '- Run summarize.py, attribute.py, then report_attribution.py from experiments/failure_analysis/scripts/. Per-run input reviews are cached for resume.', '']
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(prefix + '\n'.join(lines), encoding='utf-8')
     assert all((s['attributed'] + s['pending'] == s['failure_candidates'] for s in summary))

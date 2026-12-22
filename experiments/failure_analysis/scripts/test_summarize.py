@@ -1,9 +1,16 @@
 import unittest
 
+from report_attribution import target_coverage
 from summarize import screen
 
 
 class ScreeningTests(unittest.TestCase):
+    def test_target_coverage_uses_each_group_counts(self):
+        self.assertEqual(target_coverage({'gold_keys': 7, 'excluded_no_location': 2}),
+                         '7 of 9 (2 excluded)')
+        self.assertEqual(target_coverage({'gold_keys': 4, 'excluded_no_location': 0}),
+                         '4 of 4 (0 excluded)')
+
     def test_silentswap_uses_stage1_location_not_semantic_correctness(self):
         gold = {'swaps': [{}]}
         result = {'llm_judge': {

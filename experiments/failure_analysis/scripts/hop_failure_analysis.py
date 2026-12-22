@@ -43,7 +43,7 @@ def main():
     write(ROOT / 'outputs/analysis/failure_analysis/data/hop_failure_keys.json', records)
     write(ROOT / 'outputs/analysis/failure_analysis/data/hop_failure_summary.json', summary)
     title = '## Hop expansion and evidence omissions'
-    text = '\n\nSpecGAP, GLM-5.2 judge: 100 inputs and 482 conditions with localization references per model and setting. Each run is attributed separately; percentages use attributed failures as the denominator.\n\n'
+    text = '\n\nEach SpecGAP run uses GLM-5.2 judgments and includes only conditions with Gold implementation locations. Percentages use attributed failures as the denominator.\n\n'
     text += '| Model | Hops | Failures | File selection | Evidence presentation | Model judgment | Unresolved |\n|---|---:|---:|---:|---:|---:|---:|\n'
     labels = {'kimi-k3': 'K3', 'glm-5-3': 'GLM-5-3', 'luna': 'Luna'}
     for r in summary:
