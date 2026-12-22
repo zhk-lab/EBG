@@ -37,6 +37,8 @@ build/
 # Local datasets, runs, archived drafts, and generated artifacts
 /data/
 /outputs/
+token_usage.csv
+token_usage.json
 evaluation/*/artifacts/
 benchmarks/*/.work/
 benchmarks/*/data/
