@@ -1,7 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import attribute
 from attribute import numbered_sources, location_checks, classify, full_event_covered
 
 
@@ -35,6 +37,28 @@ class EvidenceAuditTests(unittest.TestCase):
             checked = location_checks([loc],got,repo)[0]
             self.assertFalse(checked['complete'])
             self.assertEqual(checked['missing'],[2])
+
+    def test_missing_evidence_stays_pending_in_summary(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(attribute, 'ROOT', Path(temp)):
+            data = Path(temp) / 'outputs/analysis/failure_analysis/data'
+            group = dict(benchmark='specgap', model='test', judge='test')
+            row = dict(group, sample_id='sample', key_id='key', review_status='pending',
+                       prediction={}, result_path='run/result.json')
+            attribute.write(data / 'key_screening.json', [row])
+            attribute.write(data / 'screening_summary.json', [dict(group, failure_candidates=1)])
+            attribute.write(Path(temp) / 'run/judge_input.json', {'prediction': {}})
+            with (
+                patch.object(attribute, 'HERE', Path(temp)),
+                patch.object(attribute, 'audit_run', return_value={'error': 'Missing evidence'}),
+                patch('builtins.print'),
+            ):
+                attribute.main()
+
+            record, = attribute.read(data / 'attributed_keys.json')
+            self.assertEqual(record['review_status'], 'pending')
+            self.assertIsNone(record['category'])
+            summary, = attribute.read(data / 'attribution_summary.json')
+            self.assertEqual((summary['pending'], summary['attributed']), (1, 0))
 
     def test_trace_ids_alone_do_not_prove_full_evidence(self):
         row = {'benchmark':'feedbacktrace','gold':{'evidence_ids':['e1']}}

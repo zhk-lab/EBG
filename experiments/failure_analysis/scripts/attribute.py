@@ -230,7 +230,6 @@ def classify(row, audit):
 
 def main():
     rows = read(ROOT / 'outputs/analysis/failure_analysis/data/key_screening.json')
-    adjudications = read(HERE / 'configs/user_adjudications.json')
     candidates = [r for r in rows if r['review_status']=='pending']
     by_run = defaultdict(list)
     for r in candidates:
@@ -254,14 +253,6 @@ def main():
                      review_reason=reason,evidence_audit=evidence,
                      request_audit_path=str(cache.relative_to(ROOT)))
             row['evidence_review_rule']=REVIEW_RULES.get(f"{row['sample_id']}/{row['key_id']}") if row['benchmark']=='specgap' else None
-            for decision in adjudications:
-                if all(row[k] == decision[k] for k in ('benchmark', 'model', 'sample_id')) and row['key_id'] in decision['key_ids']:
-                    row['prior_review_status'] = row['review_status']
-                    row['prior_review_reason'] = row['review_reason']
-                    row['category'] = decision['category']
-                    row['review_status'] = 'attributed_by_user'
-                    row['review_reason'] = decision['reason']
-                    row['adjudication_source'] = 'data/user_adjudications.json'
             records.append(row)
         if index%25==0:print(f'Audited {index}/{len(by_run)} runs',flush=True)
     summaries=[]
